@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container mt-4">
+  <div class="card p-4 shadow">
+    <h2>Welcome 🎉</h2>
+    <p>You are logged in as: <strong>{{ email }}</strong></p>
+    <p><strong>Cash Balance:</strong> ${{ balance|round(2) }}</p>
+    <a href="{{ url_for('logout') }}" class="btn btn-danger mb-3">Logout</a>
+
+    <h3>📈 Stock Market Data</h3>
+    <div class="mb-3 position-relative">
+      <input 
+        type="text" 
+        id="search" 
+        class="form-control" 
+        placeholder="Search stock ticker (e.g. GOOG)" 
+        autocomplete="off">
+      <ul id="suggestions" class="list-group position-absolute w-100" style="z-index: 1000;"></ul>
+    </div>
+
+    <table class="table table-striped table-hover mt-3">      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Price</th>
+          <th>Open</th>
+          <th>High</th>
+          <th>Low</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for stock in stocks %}
+        <tr onclick="window.location='{{ url_for('stock_detail', ticker=stock.symbol) }}'">
+          <td>{{ stock.symbol }}</td>
+          <td>${{ stock.price }}</td>
+          <td>${{ stock.open }}</td>
+          <td>${{ stock.high }}</td>
+          <td>${{ stock.low }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h3>💼 Your Portfolio</h3>
+    {% if portfolio %}
+    <table class="table table-hover mt-2">
+      <thead>
+        <tr>
+          <th>Ticker</th>
+          <th>Shares</th>
+          <th>Price</th>
+          <th>Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for stock in portfolio %}
+        <tr onclick="window.location='{{ url_for('stock_detail', ticker=stock.ticker) }}'">
+          <td>{{ stock.ticker }}</td>
+          <td>{{ stock.shares }}</td>
+          <td>${{ stock.price }}</td>
+          <td>${{ (stock.shares * stock.price)|round(2) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p>You don't own any stocks yet.</p>
+    {% endif %}
+
+    <h3>📊 Portfolio Value Over Time</h3>
+    {% if portfolio_dates and portfolio_values %}
+      <canvas id="portfolioChart" width="400" height="200"></canvas>
+    {% else %}
+      <p>No portfolio history available yet. Buy a stock to see your portfolio chart.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  // Stock search autocomplete
+  const searchInput = document.getElementById("search");
+  const suggestionsBox = document.getElementById("suggestions");
+
+  searchInput.addEventListener("input", async () => {
+    const query = searchInput.value.trim();
+    if (!query) {
+      suggestionsBox.innerHTML = "";
+      return;
+    }
+    try {
+      const response = await fetch(`/search?q=${query}`);
+      const results = await response.json();
+      suggestionsBox.innerHTML = "";
+      results.forEach(ticker => {
+        const li = document.createElement("li");
+        li.classList.add("list-group-item", "list-group-item-action");
+        const link = document.createElement("a");
+        link.href = `/stock/${ticker}`;
+        link.textContent = ticker;
+        link.style.textDecoration = "none";
+        link.style.color = "inherit";
+        li.appendChild(link);
+        suggestionsBox.appendChild(li);
+      });
+    } catch (err) {
+      console.error("Error fetching suggestions:", err);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!searchInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
+      suggestionsBox.innerHTML = "";
+    }
+  });
+
+  // Portfolio Chart
+  const ctx = document.getElementById('portfolioChart');
+  if (ctx) {
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: {{ portfolio_dates|tojson }},
+        datasets: [{
+          label: 'Portfolio Value ($)',
+          data: {{ portfolio_values|tojson }},
+          borderColor: 'rgba(54, 162, 235, 1)',
+          backgroundColor: 'rgba(54, 162, 235, 0.2)',
+          fill: true,
+          tension: 0.2,
+          pointRadius: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: true },
+          tooltip: { mode: 'index', intersect: false }
+        },
+        interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        scales: {
+          x: { display: true, title: { display: true, text: 'Date' } },
+          y: { display: true, title: { display: true, text: 'Portfolio Value ($)' } }
+        }
+      }
+    });
+  }
+</script>
+{% endblock %}
